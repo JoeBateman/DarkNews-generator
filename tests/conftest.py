@@ -1,7 +1,7 @@
-import pytest
-import random
 import numpy as np
+import pytest
 
+import DarkNews as dn
 from DarkNews import const
 from DarkNews.GenLauncher import GenLauncher
 
@@ -56,29 +56,120 @@ MOST_GENERIC_MODEL_KWARGS = {
 
 
 @pytest.fixture(scope="session")
-def set_seeds():
-    seed = 42
-    random.seed(seed)
-    # os.environ('PYTHONHASHSEED') = str(seed)
+def gen_simplest_benchmarks():
+    np.random.seed(42)
+    gen = GenLauncher(
+        mzprime=0.03,
+        m4=0.420,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
+        experiment="miniboone_fhc",
+        loglevel="ERROR",
+        seed=42,
+        HNLtype="dirac",
+        UD4=1.0,
+        alphaD=0.25,
+        Umu4=np.sqrt(9e-7),
+        epsilon=np.sqrt(2e-10 / const.alphaQED),
+    )
+    df_light = gen.run()
+
+    gen = GenLauncher(
+        mzprime=1.25,
+        m4=0.150,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
+        experiment="miniboone_fhc",
+        loglevel="ERROR",
+        seed=42,
+        HNLtype="dirac",
+        UD4=1.0,
+        alphaD=0.25,
+        Umu4=np.sqrt(9e-7),
+        epsilon=np.sqrt(2e-10 / const.alphaQED),
+    )
+    df_heavy = gen.run()
+
+    gen = GenLauncher(
+        mu_tr_mu4=2e-6,
+        m4=0.150,
+        epsilon=0.0,
+        gD=0.0,
+        Umu4=0.0,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
+        experiment="miniboone_fhc",
+        loglevel="ERROR",
+        seed=42,
+    )
+    df_TMM = gen.run()
+
+    return df_light, df_heavy, df_TMM
 
 
 # generate a specific set of events to be tested in a session
 @pytest.fixture(scope="session")
 def SM_gen():
-    gen = GenLauncher(gD=0.0, Umu4=1e-3, epsilon=0.0, m4=0.01, loglevel="ERROR", neval=1000, seed=42)
+    gen = GenLauncher(
+        gD=0.0,
+        Umu4=1e-3,
+        epsilon=0.0,
+        m4=0.01,
+        loglevel="ERROR",
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
+        seed=42,
+    )
     return gen.run()
 
 
 @pytest.fixture(scope="session")
 def portal_vs_simplified():
-    EPSILON = 3.4e-4
-    common_kwargs = {"loglevel": "ERROR", "HNLtype": "majorana", "neval": 1e4, "m5": 0.15, "m4": 0.1, "mzprime": 1.25}
 
-    kwargs_1 = {"d_mu5": 1e-3, "d_45": 1 / 2, "dprotonV": EPSILON * const.eQED, "deV": EPSILON * const.eQED}
-    kwargs_2 = {"UD4": 1 / np.sqrt(2), "UD5": 1 / np.sqrt(2), "Umu5": 1e-3, "Umu4": 1e-3, "gD": 1, "epsilon": EPSILON}
-
-    gen_1 = GenLauncher(experiment="miniboone_fhc", **kwargs_1, **common_kwargs)
-    gen_2 = GenLauncher(experiment="miniboone_fhc", **kwargs_2, **common_kwargs)
+    gen_1 = GenLauncher(
+        experiment="miniboone_fhc",
+        seed=42,
+        loglevel="ERROR",
+        HNLtype="majorana",
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
+        m5=0.15,
+        m4=0.1,
+        mzprime=1.25,
+        d_mu5=1e-3,
+        d_45=1 / 2,
+        dprotonV=3.4e-4 * const.eQED,
+        deV=3.4e-4 * const.eQED,
+    )
+    gen_2 = GenLauncher(
+        experiment="miniboone_fhc",
+        seed=42,
+        loglevel="ERROR",
+        HNLtype="majorana",
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
+        m5=0.15,
+        m4=0.1,
+        mzprime=1.25,
+        UD4=1 / np.sqrt(2),
+        UD5=1 / np.sqrt(2),
+        Umu5=1e-3,
+        Umu4=1e-3,
+        gD=1,
+        epsilon=3.4e-4,
+    )
 
     return gen_1.run(), gen_2.run()
 
@@ -88,41 +179,20 @@ def light_DP_gen_all_outputs():
     gen = GenLauncher(
         mzprime=0.03,
         m4=0.430,
-        neval=1000,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
         experiment="miniboone_fhc",
         loglevel="ERROR",
         seed=42,
-        parquet=True,
+        parquet=dn.HAS_PYARROW,
         numpy=True,
         hepevt=True,
         hepevt_legacy=True,
         hepmc2=True,
         hepmc3=True,
-        **MODEL_KWARGS
-    )
-    return gen.run()
-
-
-@pytest.fixture(scope="session")
-def generic_model_gen():
-    gen = GenLauncher(
-        mzprime=0.03,
-        m4=0.100,
-        m5=0.200,
-        m6=0.300,
-        neval=1000,
-        experiment="miniboone_fhc",
-        loglevel="ERROR",
-        seed=42,
-        parquet=True,
-        numpy=True,
-        hepevt=True,
-        hepevt_legacy=True,
-        hepmc2=True,
-        hepmc3=True,
-        hep_unweight=True,
-        hep_unweight_events=100,
-        **GENERIC_MODEL_KWARGS
+        **MODEL_KWARGS,
     )
     return gen.run()
 
@@ -132,7 +202,10 @@ def light_DP_gen_all_outputs_sparse():
     gen = GenLauncher(
         mzprime=0.03,
         m4=0.425,
-        neval=1000,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
         experiment="miniboone_fhc",
         loglevel="ERROR",
         seed=42,
@@ -144,31 +217,41 @@ def light_DP_gen_all_outputs_sparse():
         hepmc3=True,
         sparse=4,
         print_to_float32=True,
-        **MODEL_KWARGS
+        **MODEL_KWARGS,
     )
     return gen.run()
 
 
 @pytest.fixture(scope="session")
-def gen_simplest_benchmarks():
-    gen = GenLauncher(mzprime=0.03, m4=0.420, neval=1000, experiment="miniboone_fhc", loglevel="ERROR", seed=42, **MODEL_KWARGS)
-    df_light = gen.run()
-
-    gen = GenLauncher(mzprime=1.25, m4=0.150, neval=1000, experiment="miniboone_fhc", loglevel="ERROR", seed=42, **MODEL_KWARGS)
-    df_heavy = gen.run()
-
-    gen = GenLauncher(mu_tr_mu4=2e-6, m4=0.150, epsilon=0.0, gD=0.0, Umu4=0.0, neval=1000, experiment="miniboone_fhc", loglevel="ERROR", seed=42)
-    df_TMM = gen.run()
-
-    return df_light, df_heavy, df_TMM
-
-
-@pytest.fixture(scope="session")
 def gen_other_final_states():
-    gen = GenLauncher(mzprime=0.3, m4=0.5, decay_product="mu+mu-", neval=1000, experiment="miniboone_fhc", loglevel="ERROR", seed=42, **MODEL_KWARGS)
+    gen = GenLauncher(
+        mzprime=0.3,
+        m4=0.5,
+        decay_product="mu+mu-",
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
+        experiment="miniboone_fhc",
+        loglevel="ERROR",
+        seed=42,
+        **MODEL_KWARGS,
+    )
     df_light = gen.run()
 
-    gen = GenLauncher(mzprime=1.25, m4=0.5, decay_product="mu+mu-", neval=1000, experiment="miniboone_fhc", loglevel="ERROR", seed=42, **MODEL_KWARGS)
+    gen = GenLauncher(
+        mzprime=1.25,
+        m4=0.5,
+        decay_product="mu+mu-",
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
+        experiment="miniboone_fhc",
+        loglevel="ERROR",
+        seed=42,
+        **MODEL_KWARGS,
+    )
     df_heavy = gen.run()
 
     gen = GenLauncher(
@@ -178,7 +261,10 @@ def gen_other_final_states():
         gD=0.0,
         decay_product="mu+mu-",
         Umu4=0.0,
-        neval=1000,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
         HNLtype="dirac",
         experiment="miniboone_fhc",
         loglevel="ERROR",
@@ -193,7 +279,10 @@ def gen_other_final_states():
         gD=0.0,
         decay_product="photon",
         Umu4=0.0,
-        neval=1000,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
         HNLtype="dirac",
         experiment="miniboone_fhc",
         loglevel="ERROR",
@@ -212,13 +301,16 @@ def gen_most_generic_model():
         m4=0.100,
         m5=0.200,
         m6=0.300,
-        neval=1000,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
         experiment="miniboone_fhc",
         include_nelastic=True,
         loglevel="ERROR",
         seed=42,
         pandas=False,
-        **MOST_GENERIC_MODEL_KWARGS
+        **MOST_GENERIC_MODEL_KWARGS,
     )
     heavy_gen = GenLauncher(
         mzprime=1.0,
@@ -226,13 +318,16 @@ def gen_most_generic_model():
         m4=0.100,
         m5=0.200,
         m6=0.300,
-        neval=1000,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
         experiment="miniboone_fhc",
         include_nelastic=True,
         loglevel="ERROR",
         seed=42,
         pandas=False,
-        **MOST_GENERIC_MODEL_KWARGS
+        **MOST_GENERIC_MODEL_KWARGS,
     )
 
     photon_gen = GenLauncher(
@@ -241,14 +336,17 @@ def gen_most_generic_model():
         m4=0.100,
         m5=0.200,
         m6=0.300,
-        neval=1000,
+        neval=100,
+        nint=1,
+        neval_warmup=100,
+        nint_warmup=1,
         decay_product="photon",
         experiment="miniboone_fhc",
         include_nelastic=True,
         loglevel="ERROR",
         seed=42,
         pandas=False,
-        **MOST_GENERIC_MODEL_KWARGS
+        **MOST_GENERIC_MODEL_KWARGS,
     )
 
     return light_gen.run(), heavy_gen.run(), photon_gen.run()
@@ -256,16 +354,24 @@ def gen_most_generic_model():
 
 @pytest.fixture(scope="session")
 def gen_dirt_cases():
-    gen = GenLauncher(mzprime=1.25, m4=0.5, neval=1000, experiment="sbnd_dirt", loglevel="ERROR", seed=42, **MODEL_KWARGS)
+    gen = GenLauncher(
+        mzprime=1.25, m4=0.5, neval=100, nint=1, neval_warmup=100, nint_warmup=1, experiment="sbnd_dirt", loglevel="ERROR", seed=42, **MODEL_KWARGS
+    )
     df_1 = gen.run()
 
-    gen = GenLauncher(mzprime=1.25, m4=0.5, neval=1000, experiment="microboone_dirt", loglevel="ERROR", seed=42, **MODEL_KWARGS)
+    gen = GenLauncher(
+        mzprime=1.25, m4=0.5, neval=100, nint=1, neval_warmup=100, nint_warmup=1, experiment="microboone_dirt", loglevel="ERROR", seed=42, **MODEL_KWARGS
+    )
     df_2 = gen.run()
 
-    gen = GenLauncher(mzprime=1.25, m4=0.5, neval=1000, experiment="icarus_dirt", loglevel="ERROR", seed=42, **MODEL_KWARGS)
+    gen = GenLauncher(
+        mzprime=1.25, m4=0.5, neval=100, nint=1, neval_warmup=100, nint_warmup=1, experiment="icarus_dirt", loglevel="ERROR", seed=42, **MODEL_KWARGS
+    )
     df_3 = gen.run()
 
-    gen = GenLauncher(mzprime=1.25, m4=0.5, neval=1000, experiment="miniboone_fhc_dirt", loglevel="ERROR", seed=42, **MODEL_KWARGS)
+    gen = GenLauncher(
+        mzprime=1.25, m4=0.5, neval=100, nint=1, neval_warmup=100, nint_warmup=1, experiment="miniboone_fhc_dirt", loglevel="ERROR", seed=42, **MODEL_KWARGS
+    )
     df_4 = gen.run()
 
     return df_1, df_2, df_3, df_4

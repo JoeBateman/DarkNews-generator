@@ -1,4 +1,4 @@
-""" Constant modules
+"""Constant modules
 
 Here are defined the most common constants used in DarkNews.
 
@@ -7,11 +7,15 @@ We use PDG2020 values for constants and SM masses.
 Some low-level auxiliary functions are defined.
 
 """
+
 import numpy as np
 from numpy import sqrt
 from scipy import interpolate
 
-import importlib.resources as resources
+try:
+    from importlib.resources import files
+except ImportError:
+    from importlib_resources import files
 
 ################################################
 # constants of light cm/s
@@ -31,6 +35,8 @@ fb_to_cm2 = 1e-39
 NAvo = 6.02214076 * 1e23
 rad_to_deg = 180.0 / np.pi
 deg_to_rad = 1 / rad_to_deg
+
+s_in_year = 60 * 60 * 24 * 365.25
 
 invGeV_to_cm = hb * c_LIGHT  # hbar c = 197.3269804e-16 GeV.cm
 invGeV2_to_cm2 = invGeV_to_cm**2
@@ -115,7 +121,7 @@ alphaQED = 1.0 / 137.03599908421  # Fine structure constant at q2 -> 0
 eQED = np.sqrt((4 * np.pi) * alphaQED)
 
 # get running alphaQED
-Q, inv_alphaQED = np.genfromtxt(resources.open_text("DarkNews.include.aux_data", "alpha_QED_running_posQ2.dat"), unpack=True)
+Q, inv_alphaQED = np.genfromtxt(files("DarkNews.include.aux_data").joinpath("alpha_QED_running_posQ2.dat").open(), unpack=True)
 runningAlphaQED = interpolate.interp1d(Q, 1.0 / inv_alphaQED)
 
 ################################################
@@ -229,6 +235,10 @@ def kallen(a, b, c):
 
 def kallen_sqrt(a, b, c):
     return np.sqrt(kallen(a, b, c))
+
+
+def rng_interval(size, a, b, rng):
+    return rng(size) * (a - b) + b
 
 
 # aliases used in MATHEMATICA copy-paste

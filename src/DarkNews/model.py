@@ -1,15 +1,13 @@
-import numpy as np
+import logging
 import math
 
-import logging
+import numpy as np
+from particle import literals as lp
+
+from DarkNews import const, pdg
 
 logger = logging.getLogger("logger." + __name__)
 prettyprinter = logging.getLogger("prettyprinter." + __name__)
-
-from particle import literals as lp
-
-from DarkNews import const
-from DarkNews import pdg
 
 
 class HNLModel:
@@ -112,13 +110,13 @@ class HNLModel:
             # PDGID  =  59(particle spin code: 0-scalar 1-fermion 2-vector)(generation number)
             # GeV units in particle module!
             hnl = pdg.new_particle(
-                name=f"N{4+i}",
+                name=f"N{4 + i}",
                 pdgid=5914 + i,
-                latex_name=f"N_{{{4+i}}}",
+                latex_name=f"N_{{{4 + i}}}",
                 mass=self.hnl_masses[i],
             )
-            setattr(self, f"neutrino{4+i}", hnl)
-            self.nu_spectrum.append(getattr(self, f"neutrino{4+i}"))
+            setattr(self, f"neutrino{4 + i}", hnl)
+            self.nu_spectrum.append(getattr(self, f"neutrino{4 + i}"))
 
         self.HNL_spectrum = self.nu_spectrum[3:]
         self.n_nus = len(self.nu_spectrum)
@@ -128,11 +126,11 @@ class HNLModel:
     def _update_spectrum(self):
         # mass mixing between Z' and Z
         # NOT YET FUNCTIONAL
-        self.is_mass_mixed = False  # (self.epsilonZ != 0.0)
+        self.is_mass_mixed = hasattr(self, "epsilonZ") and self.epsilonZ != 0.0
 
         self.has_Zboson_coupling = np.any(self.c_aj[3:, :] != 0)
         if self.has_Zboson_coupling:
-            self._spectrum += f"\n\t{np.sum(self.c_aj[3:,:]!=0)} non-zero Z boson coupling(s) beyond the SM."
+            self._spectrum += f"\n\t{np.sum(self.c_aj[3:, :] != 0)} non-zero Z boson coupling(s) beyond the SM."
 
         self.has_vector_coupling = np.any(self.d_aj != 0)
         if self.has_vector_coupling:
@@ -143,7 +141,7 @@ class HNLModel:
                 mass=self.mzprime * 1e3,
                 latex_name="Z^\\prime",
             )
-            self._spectrum += f"\n\t{np.sum(self.d_aj!=0)} non-zero Z'-neutrino coupling(s)."
+            self._spectrum += f"\n\t{np.sum(self.d_aj != 0)} non-zero Z'-neutrino coupling(s)."
 
         self.has_scalar_coupling = np.any(self.s_aj != 0)
         if self.has_scalar_coupling:
@@ -154,11 +152,11 @@ class HNLModel:
                 mass=self.mhprime * 1e3,
                 latex_name="h^\\prime",
             )
-            self._spectrum += f"\n\t{np.sum(self.s_aj!=0)} non-zero h'-neutrino coupling(s)."
+            self._spectrum += f"\n\t{np.sum(self.s_aj != 0)} non-zero h'-neutrino coupling(s)."
 
         self.has_TMM = np.any(self.t_aj != 0)
         if self.has_TMM:
-            self._spectrum += f"\n\t{np.sum(self.t_aj!=0)} non-zero transition magnetic moment(s)."
+            self._spectrum += f"\n\t{np.sum(self.t_aj != 0)} non-zero transition magnetic moment(s)."
 
     def _set_vertices_common(self):
         # Set some vertices that are treated the same in all models:
@@ -409,24 +407,32 @@ class ThreePortalModel(HNLModel):
         self.s2chi = (1.0 - self.cosof2chi) / 2.0
         self.c2chi = 1 - self.s2chi
 
-        entry_22 = self.c2chi - const.s2w * self.s2chi - (self.mzprime / const.m_Z) ** 2
-        self.tanof2beta = const.sw * self.sinof2chi / (entry_22)
-        self.beta = const.sw * self.chi
-        self.sinof2beta = const.sw * self.sinof2chi / np.sqrt(entry_22**2 + self.sinof2chi**2 * const.s2w)
-        self.cosof2beta = entry_22 / np.sqrt(entry_22**2 + self.sinof2chi**2 * const.s2w)
+        # entry_22 = self.c2chi - const.s2w * self.s2chi - (self.mzprime / const.m_Z) ** 2
+        # self.tanof2beta = const.sw * self.sinof2chi / (entry_22)
+
+        # Mass mixing and kinetic mixing
+        self._entry_11 = const.sw * self.sinof2chi + 2 * self.epsilonZ * np.sqrt(self.c2chi)
+        self._entry_22 = self.c2chi - const.s2w * self.s2chi - (self.mzprime / const.m_Z) ** 2 - 2 * self.epsilonZ * const.sw * np.sqrt(self.s2chi)
+        self.tanof2beta = self._entry_11 / self._entry_22
+
+        # self.beta = const.sw * self.chi
+        self.sinof2beta = self._entry_11 / np.sqrt(self._entry_22**2 + self._entry_11**2)
+        self.cosof2beta = self._entry_22 / np.sqrt(self._entry_22**2 + self._entry_11**2)
 
         # #####################
         if self.tanof2beta != 0:
             self.tbeta = self.sinof2beta / (1 + self.cosof2beta)
+            self.cbeta = math.sqrt((1 + self.cosof2beta) / 2.0)  # FIX ME -- works only for |beta| < pi/2
+            self.sbeta = math.sqrt(1 - self.cbeta**2)  # FIX ME -- works only for |beta| < pi/2
         else:
             self.tbeta = 0.0
-
-        self.sbeta = math.sqrt((1 - self.cosof2beta) / 2.0) * np.sign(self.sinof2beta)  # FIX ME -- works only for |beta| < pi/2
-        self.cbeta = math.sqrt((1 + self.cosof2beta) / 2.0)  # FIX ME -- works only for |beta| < pi/2
+            self.cbeta = 1.0
+            self.sbeta = 0.0
 
         # some abbreviations
         self._weak_vertex = const.gweak / const.cw / 2.0
         self._gschi = self.gD * self.sbeta
+
         # dark couplings acquired by Z boson
         self._g_weak_correction = self.cbeta + self.tanchi * const.sw * self.sbeta
         self._g_dark_correction = self.cbeta * self.tanchi * const.sw - self.sbeta
@@ -434,8 +440,8 @@ class ThreePortalModel(HNLModel):
         # Charged leptons
         self.ceV = self._weak_vertex * (self.cbeta * (2 * const.s2w - 0.5) + 3.0 / 2.0 * self.sbeta * const.sw * self.tanchi)
         self.ceA = self._weak_vertex * (-(self.cbeta + self.sbeta * const.sw * self.tanchi) / 2.0)
-        # self.ceV = weak_vertex*(const.gweak/(2*const.cw) * (2*const.s2w - 0.5))
-        # self.ceA = weak_vertex*(const.gweak/(2*const.cw) * (-1.0/2.0))
+        # self.ceV = self._weak_vertex * (const.gweak / (2 * const.cw) * (2 * const.s2w - 0.5))
+        # self.ceA = self._weak_vertex * (const.gweak / (2 * const.cw) * (-1.0 / 2.0))
 
         # quarks
         self.cuV = self._weak_vertex * (self.cbeta * (0.5 - 4 * const.s2w / 3.0) - 5.0 / 6.0 * self.sbeta * const.sw * self.tanchi)

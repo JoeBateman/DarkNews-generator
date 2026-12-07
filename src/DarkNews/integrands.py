@@ -1,16 +1,17 @@
-import numpy as np
-import vegas as vg
+import logging
 from collections import OrderedDict
 
-import logging
-logger = logging.getLogger('logger.' + __name__)
-prettyprinter = logging.getLogger('prettyprinter.' + __name__)
+import numpy as np
+import vegas as vg
 
 from DarkNews import Cfourvec as Cfv
-from DarkNews import phase_space
-from DarkNews import decay_rates as dr
 from DarkNews import amplitudes as amps
+from DarkNews import decay_rates as dr
+from DarkNews import phase_space
 from DarkNews import processes as proc
+
+logger = logging.getLogger("logger." + __name__)
+prettyprinter = logging.getLogger("prettyprinter." + __name__)
 
 
 class UpscatteringXsec(vg.BatchIntegrand):
@@ -71,14 +72,14 @@ class UpscatteringXsec(vg.BatchIntegrand):
         M = ups_case.target.mass
 
         Q2lmin = np.log(phase_space.upscattering_Q2min(Enu, ups_case.m_ups, M))
-        Q2lmax = np.log(np.minimum(phase_space.upscattering_Q2max(Enu, ups_case.m_ups, M), self.QMAX ** 2))
+        Q2lmax = np.log(np.minimum(phase_space.upscattering_Q2max(Enu, ups_case.m_ups, M), self.QMAX**2))
 
         Q2l = (Q2lmax - Q2lmin) * x[:, 0] + Q2lmin
         Q2 = np.exp(Q2l)
 
-        s = M ** 2 + 2 * Enu * M  # massless projectile
+        s = M**2 + 2 * Enu * M  # massless projectile
         t = -Q2
-        u = 2 * M ** 2 + ups_case.m_ups ** 2 - s - t  # massless projectile
+        u = 2 * M**2 + ups_case.m_ups**2 - s - t  # massless projectile
 
         ##############################################
         # Upscattering amplitude squared (spin summed -- not averaged)
@@ -98,6 +99,7 @@ class UpscatteringXsec(vg.BatchIntegrand):
         self.int_dic["diff_xsec"] /= self.norm["diff_xsec"]
 
         return self.int_dic
+
 
 class HNLDecay(vg.BatchIntegrand):
     def __init__(self, dim, dec_case, diagram="total"):
@@ -120,16 +122,15 @@ class HNLDecay(vg.BatchIntegrand):
             raise ValueError
 
         self.norm = {}
-        if type(self.decay_case) == proc.FermionDileptonDecay:
-            if (self.decay_case.scalar_on_shell and self.decay_case.vector_off_shell)\
-                or (self.decay_case.scalar_off_shell and self.decay_case.vector_on_shell):
+        if isinstance(self.decay_case, proc.FermionDileptonDecay):
+            if (self.decay_case.scalar_on_shell and self.decay_case.vector_off_shell) or (self.decay_case.scalar_off_shell and self.decay_case.vector_on_shell):
                 self.norm["diff_decay_rate_0"] = 1
                 self.norm["diff_decay_rate_1"] = 1
             elif self.decay_case.scalar_off_shell and self.decay_case.vector_off_shell:
                 self.norm["diff_decay_rate_0"] = 1
             else:
                 raise NotImplementedError("Both mediators on shell not yet implemented.")
-        elif type(self.decay_case) == proc.FermionSinglePhotonDecay:
+        elif isinstance(self.decay_case, proc.FermionSinglePhotonDecay):
             self.norm["diff_decay_rate_0"] = 1
         else:
             logger.error("ERROR: Could not determine decay process in vegas integral.")
@@ -155,8 +156,7 @@ class HNLDecay(vg.BatchIntegrand):
         i_var = 0
 
         ##############################################
-        if type(self.decay_case) == proc.FermionDileptonDecay:
-
+        if isinstance(self.decay_case, proc.FermionDileptonDecay):
             if self.decay_case.vector_on_shell and self.decay_case.scalar_on_shell:
                 logger.error("Vector and scalar simultaneously on shell is not implemented.")
                 raise NotImplementedError("Feature not implemented.")
@@ -168,15 +168,22 @@ class HNLDecay(vg.BatchIntegrand):
                 i_var += 1
 
                 self.int_dic["diff_decay_rate_0"] = dr.diff_gamma_Ni_to_Nj_V(
-                    cost=cost, vertex_ij=self.decay_case.Dih, mi=m_parent, mj=m_daughter, mV=self.decay_case.mzprime, HNLtype=self.decay_case.HNLtype, h=self.decay_case.h_parent,
+                    cost=cost,
+                    vertex_ij=self.decay_case.Dih,
+                    mi=m_parent,
+                    mj=m_daughter,
+                    mV=self.decay_case.mzprime,
+                    HNLtype=self.decay_case.HNLtype,
+                    h=self.decay_case.h_parent,
                 )
                 self.int_dic["diff_decay_rate_0"] *= 2  # hypercube jacobian
 
-
                 # mediator decay M --> ell+ ell-
-                self.int_dic["diff_decay_rate_1"] = dr.gamma_V_to_ell_ell(vertex=self.decay_case.TheoryModel.deV, mV=self.decay_case.mzprime, m_ell=self.decay_case.mm) * np.full_like(
-                    self.int_dic["diff_decay_rate_0"], 1.0
-                )
+                self.int_dic["diff_decay_rate_1"] = dr.gamma_V_to_ell_ell(
+                    vertex=np.sqrt(self.decay_case.TheoryModel.deV**2 + self.decay_case.TheoryModel.deA**2),
+                    mV=self.decay_case.mzprime,
+                    m_ell=self.decay_case.mm,
+                ) * np.full_like(self.int_dic["diff_decay_rate_0"], 1.0)
 
             elif self.decay_case.vector_off_shell and self.decay_case.scalar_on_shell:
                 # decay nu_parent -> nu_daughter mediator
@@ -185,15 +192,21 @@ class HNLDecay(vg.BatchIntegrand):
                 i_var += 1
 
                 self.int_dic["diff_decay_rate_0"] = dr.diff_gamma_Ni_to_Nj_S(
-                    cost=cost, vertex_ij=self.decay_case.Sih, mi=m_parent, mj=m_daughter, mS=self.decay_case.mhprime, HNLtype=self.decay_case.HNLtype, h=self.decay_case.h_parent,
+                    cost=cost,
+                    vertex_ij=self.decay_case.Sih,
+                    mi=m_parent,
+                    mj=m_daughter,
+                    mS=self.decay_case.mhprime,
+                    HNLtype=self.decay_case.HNLtype,
+                    h=self.decay_case.h_parent,
                 )
                 self.int_dic["diff_decay_rate_0"] *= 2  # hypercube jacobian
 
                 ##############################################
                 # mediator decay M --> ell+ ell-
-                self.int_dic["diff_decay_rate_1"] = dr.gamma_S_to_ell_ell(vertex=self.decay_case.TheoryModel.deS, mS=self.decay_case.mhprime, m_ell=self.decay_case.mm) * np.full_like(
-                    self.int_dic["diff_decay_rate_0"], 1.0
-                )
+                self.int_dic["diff_decay_rate_1"] = dr.gamma_S_to_ell_ell(
+                    vertex=self.decay_case.TheoryModel.deS, mS=self.decay_case.mhprime, m_ell=self.decay_case.mm
+                ) * np.full_like(self.int_dic["diff_decay_rate_0"], 1.0)
 
             elif self.decay_case.vector_off_shell and self.decay_case.scalar_off_shell:
                 ##############################################
@@ -216,7 +229,7 @@ class HNLDecay(vg.BatchIntegrand):
                 u = (umax - umin) * x[:, i_var] + umin
                 i_var += 1
 
-                v = np.sum(masses ** 2) - u - t
+                v = np.sum(masses**2) - u - t
 
                 c3 = (2.0) * x[:, i_var] - 1.0
                 i_var += 1
@@ -235,7 +248,7 @@ class HNLDecay(vg.BatchIntegrand):
                 logger.error("Could not find decay integrand.")
                 raise ValueError("Integrand not found for this model.")
 
-        elif  type(self.decay_case) == proc.FermionSinglePhotonDecay:
+        elif isinstance(self.decay_case, proc.FermionSinglePhotonDecay):
             ##############################################
             # decay nu_parent -> nu_daughter gamma
 
@@ -244,7 +257,12 @@ class HNLDecay(vg.BatchIntegrand):
             i_var += 1
 
             self.int_dic["diff_decay_rate_0"] = dr.diff_gamma_Ni_to_Nj_gamma(
-                cost=cost, vertex_ij=self.decay_case.Tih, mi=m_parent, mj=m_daughter, HNLtype=self.decay_case.HNLtype, h=self.decay_case.h_parent,
+                cost=cost,
+                vertex_ij=self.decay_case.Tih,
+                mi=m_parent,
+                mj=m_daughter,
+                HNLtype=self.decay_case.HNLtype,
+                h=self.decay_case.h_parent,
             )
 
             # hypercube jacobian (vegas hypercube --> physical limits) transformation
@@ -253,7 +271,6 @@ class HNLDecay(vg.BatchIntegrand):
         else:
             logger.error("Could not find decay integrand.")
             raise ValueError("Integrand not found for this model.")
-
 
         ##############################################
         # storing normalization factor that guarantees that integrands are O(1) numbers
@@ -264,7 +281,7 @@ class HNLDecay(vg.BatchIntegrand):
 
         # return all differential quantities of interest
         return self.int_dic
-        
+
 
 class UpscatteringHNLDecay(vg.BatchIntegrand):
     def __init__(self, dim, Emin, Emax, MC_case):
@@ -290,8 +307,9 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
         self.norm["diff_event_rate"] = 1
         self.norm["diff_flux_avg_xsec"] = 1
         if self.MC_case.decays_to_dilepton:
-            if (self.MC_case.decay_case.scalar_on_shell and self.MC_case.decay_case.vector_off_shell)\
-                or (self.MC_case.decay_case.scalar_off_shell and self.MC_case.decay_case.vector_on_shell):
+            if (self.MC_case.decay_case.scalar_on_shell and self.MC_case.decay_case.vector_off_shell) or (
+                self.MC_case.decay_case.scalar_off_shell and self.MC_case.decay_case.vector_on_shell
+            ):
                 self.norm["diff_decay_rate_0"] = 1
                 self.norm["diff_decay_rate_1"] = 1
             elif self.MC_case.decay_case.scalar_off_shell and self.MC_case.decay_case.vector_off_shell:
@@ -340,9 +358,9 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
         i_var += 1
 
         Q2 = np.exp(Q2l)
-        s_scatt = M ** 2 + 2 * Enu * M  # massless projectile
+        s_scatt = M**2 + 2 * Enu * M  # massless projectile
         t_scatt = -Q2
-        u_scatt = 2 * M ** 2 + m_parent ** 2 - s_scatt + Q2  # massless projectile
+        u_scatt = 2 * M**2 + m_parent**2 - s_scatt + Q2  # massless projectile
 
         diff_xsec = amps.upscattering_dxsec_dQ2([s_scatt, t_scatt, u_scatt], ups_case)
 
@@ -355,7 +373,6 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
 
         ##############################################
         if self.MC_case.decays_to_dilepton:
-
             if decay_case.vector_on_shell and decay_case.scalar_on_shell:
                 logger.error("Vector and scalar simultaneously on shell is not implemented.")
                 raise NotImplementedError("Feature not implemented.")
@@ -367,14 +384,22 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
                 i_var += 1
 
                 self.int_dic["diff_decay_rate_0"] = dr.diff_gamma_Ni_to_Nj_V(
-                    cost=cost, vertex_ij=decay_case.Dih, mi=m_parent, mj=m_daughter, mV=decay_case.mzprime, HNLtype=decay_case.HNLtype, h=decay_case.h_parent,
+                    cost=cost,
+                    vertex_ij=decay_case.Dih,
+                    mi=m_parent,
+                    mj=m_daughter,
+                    mV=decay_case.mzprime,
+                    HNLtype=decay_case.HNLtype,
+                    h=decay_case.h_parent,
                 )
                 self.int_dic["diff_decay_rate_0"] *= 2  # hypercube jacobian
 
                 # mediator decay M --> ell+ ell-
-                self.int_dic["diff_decay_rate_1"] = dr.gamma_V_to_ell_ell(vertex=decay_case.TheoryModel.deV, mV=decay_case.mzprime, m_ell=decay_case.mm) * np.full_like(
-                    self.int_dic["diff_decay_rate_0"], 1.0
-                )
+                self.int_dic["diff_decay_rate_1"] = dr.gamma_V_to_ell_ell(
+                    vertex=np.sqrt(decay_case.TheoryModel.deV**2 + decay_case.TheoryModel.deA**2),
+                    mV=decay_case.mzprime,
+                    m_ell=decay_case.mm,
+                ) * np.full_like(self.int_dic["diff_decay_rate_0"], 1.0)
 
             elif decay_case.vector_off_shell and decay_case.scalar_on_shell:
                 # decay nu_parent -> nu_daughter mediator
@@ -383,15 +408,21 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
                 i_var += 1
 
                 self.int_dic["diff_decay_rate_0"] = dr.diff_gamma_Ni_to_Nj_S(
-                    cost=cost, vertex_ij=decay_case.Sih, mi=m_parent, mj=m_daughter, mS=decay_case.mhprime, HNLtype=decay_case.HNLtype, h=decay_case.h_parent,
+                    cost=cost,
+                    vertex_ij=decay_case.Sih,
+                    mi=m_parent,
+                    mj=m_daughter,
+                    mS=decay_case.mhprime,
+                    HNLtype=decay_case.HNLtype,
+                    h=decay_case.h_parent,
                 )
                 self.int_dic["diff_decay_rate_0"] *= 2  # hypercube jacobian
 
                 ##############################################
                 # mediator decay M --> ell+ ell-
-                self.int_dic["diff_decay_rate_1"] = dr.gamma_S_to_ell_ell(vertex=decay_case.TheoryModel.deS, mS=decay_case.mhprime, m_ell=decay_case.mm) * np.full_like(
-                    self.int_dic["diff_decay_rate_0"], 1.0
-                )
+                self.int_dic["diff_decay_rate_1"] = dr.gamma_S_to_ell_ell(
+                    vertex=decay_case.TheoryModel.deS, mS=decay_case.mhprime, m_ell=decay_case.mm
+                ) * np.full_like(self.int_dic["diff_decay_rate_0"], 1.0)
 
             elif decay_case.vector_off_shell and decay_case.scalar_off_shell:
                 ##############################################
@@ -414,7 +445,7 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
                 u = (umax - umin) * x[:, i_var] + umin
                 i_var += 1
 
-                v = np.sum(masses ** 2) - u - t
+                v = np.sum(masses**2) - u - t
 
                 c3 = (2.0) * x[:, i_var] - 1.0
                 i_var += 1
@@ -442,7 +473,12 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
             i_var += 1
 
             self.int_dic["diff_decay_rate_0"] = dr.diff_gamma_Ni_to_Nj_gamma(
-                cost=cost, vertex_ij=decay_case.Tih, mi=m_parent, mj=m_daughter, HNLtype=decay_case.HNLtype, h=decay_case.h_parent,
+                cost=cost,
+                vertex_ij=decay_case.Tih,
+                mi=m_parent,
+                mj=m_daughter,
+                HNLtype=decay_case.HNLtype,
+                h=decay_case.h_parent,
             )
 
             # hypercube jacobian (vegas hypercube --> physical limits) transformation
@@ -451,7 +487,6 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
         else:
             logger.error("Could not find decay integrand.")
             raise ValueError("Integrand not found for this model.")
-
 
         ##############################################
         # storing normalization factor that guarantees that integrands are O(1) numbers
@@ -514,7 +549,7 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
         "m4": MA,  # final target
     }
 
-    P1LAB, P2LAB, P3LAB, P4LAB = phase_space.two_to_two_scatter(scatter_samples, **masses_scatter)
+    P1LAB, P2LAB, P3LAB, P4LAB = phase_space.two_to_two_scatter(scatter_samples, **masses_scatter, rng=MC_case.rng)
 
     # N boost parameters
     boost_scattered_N = {
@@ -531,13 +566,11 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
     # decay processes
 
     if MC_case.decays_to_dilepton:
-
         mf = MC_case.decay_case.m_daughter
         mm = MC_case.decay_case.mm
         mp = MC_case.decay_case.mm
 
         if MC_case.decay_case.vector_on_shell or MC_case.decay_case.scalar_on_shell:
-
             if MC_case.decay_case.vector_on_shell and MC_case.decay_case.scalar_off_shell:
                 m_mediator = MC_case.decay_case.mzprime
             elif MC_case.decay_case.vector_off_shell and MC_case.decay_case.scalar_on_shell:
@@ -548,7 +581,7 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
             ########################
             # HNL decay
             N_decay_samples = {"unit_cost": np.array(vsamples[2])}
-            
+
             # Ni (k1) --> Nj (k2)  Z' (k3)
             masses_decay = {
                 "m1": mh,  # Ni
@@ -556,7 +589,7 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
                 "m3": m_mediator,  # Z'
             }
             # Phnl, Phnl_daughter, Pz'
-            P1LAB_decay, P2LAB_decay, P3LAB_decay = phase_space.two_body_decay(N_decay_samples, boost=boost_scattered_N, **masses_decay)
+            P1LAB_decay, P2LAB_decay, P3LAB_decay = phase_space.two_body_decay(N_decay_samples, boost=boost_scattered_N, **masses_decay, rng=MC_case.rng)
 
             # Z' boost parameters
             boost_Z = {
@@ -576,7 +609,7 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
                 "m3": mm,  # \ell-
             }
             # PZ', pe-, pe+
-            P1LAB_decayZ, P2LAB_decayZ, P3LAB_decayZ = phase_space.two_body_decay(Z_decay_samples, boost=boost_Z, **masses_decay)
+            P1LAB_decayZ, P2LAB_decayZ, P3LAB_decayZ = phase_space.two_body_decay(Z_decay_samples, boost=boost_Z, **masses_decay, rng=MC_case.rng)
 
             four_momenta["P_decay_N_parent"] = P1LAB_decay
             four_momenta["P_decay_N_daughter"] = P2LAB_decay
@@ -584,7 +617,6 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
             four_momenta["P_decay_ell_plus"] = P3LAB_decayZ
 
         elif MC_case.decay_case.vector_off_shell and MC_case.decay_case.scalar_off_shell:
-
             ########################
             # HNL decay
             N_decay_samples = {
@@ -602,7 +634,12 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
                 "m4": mf,
             }  # Nj
             # Phnl, pe-, pe+, pnu
-            (P1LAB_decay, P2LAB_decay, P3LAB_decay, P4LAB_decay,) = phase_space.three_body_decay(N_decay_samples, boost=boost_scattered_N, **masses_decay)
+            (
+                P1LAB_decay,
+                P2LAB_decay,
+                P3LAB_decay,
+                P4LAB_decay,
+            ) = phase_space.three_body_decay(N_decay_samples, boost=boost_scattered_N, **masses_decay, rng=MC_case.rng)
 
             four_momenta["P_decay_N_parent"] = P1LAB_decay
             four_momenta["P_decay_ell_minus"] = P2LAB_decay
@@ -610,7 +647,6 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
             four_momenta["P_decay_N_daughter"] = P4LAB_decay
 
     elif MC_case.decays_to_singlephoton:
-
         mf = MC_case.decay_case.m_daughter
 
         ########################
@@ -624,13 +660,14 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
             "m3": 0.0,  # gamma
         }
         # Phnl, Phnl', Pgamma
-        P1LAB_decay, P2LAB_decay, P3LAB_decay = phase_space.two_body_decay(N_decay_samples, boost=boost_scattered_N, **masses_decay)
+        P1LAB_decay, P2LAB_decay, P3LAB_decay = phase_space.two_body_decay(N_decay_samples, boost=boost_scattered_N, **masses_decay, rng=MC_case.rng)
 
         four_momenta["P_decay_N_parent"] = P1LAB_decay
         four_momenta["P_decay_N_daughter"] = P2LAB_decay
         four_momenta["P_decay_photon"] = P3LAB_decay
 
     return four_momenta
+
 
 def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
     """
@@ -641,7 +678,7 @@ def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
             vsamples (np.ndarray): integration samples obtained from vegas
                             as hypercube coordinates. Always in the interval [0,1].
 
-            MC_case (DarkNews.process.dec_case): the decay class of DarkNews
+            decay_case (DarkNews.processes.dec_case): the decay class of DarkNews
 
             PN_LAB (np.ndarray): four-momentum of the upscattered N in the lab frame: [E, pX, pY, pZ]
 
@@ -663,15 +700,13 @@ def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
     #######################
     # DECAY PROCESSES
 
-    if type(decay_case) == proc.FermionDileptonDecay:
-
+    if isinstance(decay_case, proc.FermionDileptonDecay):
         mh = decay_case.m_parent
         mf = decay_case.m_daughter
         mm = decay_case.mm
         mp = decay_case.mm
 
         if decay_case.vector_on_shell or decay_case.scalar_on_shell:
-
             if decay_case.vector_on_shell and decay_case.scalar_off_shell:
                 m_mediator = decay_case.mzprime
             elif decay_case.vector_off_shell and decay_case.scalar_on_shell:
@@ -680,7 +715,7 @@ def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
                 raise NotImplementedError("Both mediators on-shell is not yet implemented.")
 
             ########################
-            ### HNL decay
+            # HNL decay
             N_decay_samples = {"unit_cost": np.array(vsamples[0])}
             # Ni (k1) --> Nj (k2)  Z' (k3)
             masses_decay = {
@@ -699,7 +734,7 @@ def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
             }
 
             ########################
-            ### Z' decay
+            # Z' decay
             Z_decay_samples = {}  # all uniform
             # Z'(k1) --> ell- (k2)  ell+ (k3)
             masses_decay = {
@@ -716,7 +751,6 @@ def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
             four_momenta["P_decay_ell_plus"] = P3LAB_decayZ
 
         elif decay_case.vector_off_shell and decay_case.scalar_off_shell:
-
             ########################
             # HNL decay
             N_decay_samples = {
@@ -734,20 +768,24 @@ def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
                 "m4": mf,
             }  # Nj
             # Phnl, pe-, pe+, pnu
-            (P1LAB_decay, P2LAB_decay, P3LAB_decay, P4LAB_decay,) = phase_space.three_body_decay(N_decay_samples, boost=boost_scattered_N, **masses_decay)
+            (
+                P1LAB_decay,
+                P2LAB_decay,
+                P3LAB_decay,
+                P4LAB_decay,
+            ) = phase_space.three_body_decay(N_decay_samples, boost=boost_scattered_N, **masses_decay)
 
             four_momenta["P_decay_N_parent"] = P1LAB_decay
             four_momenta["P_decay_ell_minus"] = P2LAB_decay
             four_momenta["P_decay_ell_plus"] = P3LAB_decay
             four_momenta["P_decay_N_daughter"] = P4LAB_decay
 
-    elif type(decay_case) == proc.FermionSinglePhotonDecay:
-
+    elif isinstance(decay_case, proc.FermionSinglePhotonDecay):
         mh = decay_case.m_parent
         mf = decay_case.m_daughter
 
         ########################
-        ### HNL decay
+        # HNL decay
         N_decay_samples = {"unit_cost": np.array(vsamples[0])}
         # Ni (k1) --> Nj (k2)  gamma (k3)
         masses_decay = {

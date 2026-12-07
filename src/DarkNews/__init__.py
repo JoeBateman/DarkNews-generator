@@ -1,4 +1,12 @@
-__version__ = "0.4.2"
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
+
+try:
+    # Version is derived from git tags at build time via setuptools_scm and read
+    # back here from the installed package metadata.
+    __version__ = _pkg_version("DarkNews")
+except PackageNotFoundError:
+    # Running from an uninstalled source tree with no built metadata.
+    __version__ = "0.0.0+unknown"
 
 import sys
 
@@ -76,9 +84,37 @@ def configure_loggers(loglevel="WARNING", logfile=None, verbose=False):
 
 configure_loggers()
 
+"""
+    Optional imports
+"""
+
+# Check if user has pyarrow installed -- if not, no parquet output is available
+try:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    HAS_PYARROW = True
+except ImportError:
+    HAS_PYARROW = False
+
+# Check if user has pyhepmc3 installed -- if not, no HepMC output is available
+try:
+    import pyhepmc as hep
+
+    HAS_PYHEPMC3 = True
+except ImportError:
+    HAS_PYHEPMC3 = False
+
 
 """
-    Making it easier to import modules
+    Making it easier to import modules.
+
+    NOTE: the import order below is load-bearing. DarkNews has circular
+    dependencies between MC, processes, and integrands (e.g. processes.py uses
+    MC.NINT as a default argument at class-definition time). `processes` must be
+    imported before `MC` so that MC is fully initialized by the time its module
+    constants are referenced. Do not alphabetize/sort this block -- it is marked
+    `isort: skip_file`-style via a per-file-ignore for I001 in pyproject.toml.
 """
 from DarkNews import pdg
 from DarkNews import const
@@ -94,6 +130,7 @@ from DarkNews import nuclear_tools
 from DarkNews import decay_rates
 from DarkNews import processes
 from DarkNews import model
+from DarkNews import ModelContainer
 
 # Monte Carlo modules
 from DarkNews import MC
@@ -104,14 +141,6 @@ from DarkNews import geom
 
 from DarkNews import plot_tools
 
-# Check if user has pyarrow installed -- if not, no parquet output is available
-try:
-    import pyarrow.parquet as pq
-    import pyarrow as pa
-
-    HAS_PYARROW = True
-except ImportError:
-    HAS_PYARROW = False
 
 """
     And now making it easier to import the main DarkNews classes.

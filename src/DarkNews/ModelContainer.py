@@ -1,12 +1,15 @@
 import logging
 import logging.handlers
 import sys
+
 import numpy as np
 from particle import literals as lp
 
 # Dark Neutrino and MC stuff
 import DarkNews as dn
-from DarkNews import logger, prettyprinter
+
+logger = logging.getLogger("logger." + __name__)
+prettyprinter = logging.getLogger("prettyprinter." + __name__)
 from DarkNews.AssignmentParser import AssignmentParser
 from DarkNews.nuclear_tools import NuclearTarget
 
@@ -92,6 +95,7 @@ COMMON_MODEL_ARGS = [
 THREE_PORTAL_ARGS = [
     "gD",
     "epsilon",
+    "epsilonZ",
     "alphaD",
     "epsilon2",
     "chi",
@@ -176,12 +180,11 @@ GENERIC_MODEL_ARGS = [
 
 
 class ModelContainer:
-
-    banner = r"""   ______           _        _   _                     
-   |  _  \         | |      | \ | |                    
-   | | | |__ _ _ __| | __   |  \| | _____      _____   
-   | | | / _  | ___| |/ /   | .   |/ _ \ \ /\ / / __|  
-   | |/ / (_| | |  |   <    | |\  |  __/\ V  V /\__ \  
+    banner = r"""   ______           _        _   _
+   |  _  \         | |      | \ | |
+   | | | |__ _ _ __| | __   |  \| | _____      _____
+   | | | / _  | ___| |/ /   | .   |/ _ \ \ /\ / / __|
+   | |/ / (_| | |  |   <    | |\  |  __/\ V  V /\__ \
    |___/ \__,_|_|  |_|\_\   \_| \_/\___| \_/\_/ |___/  """
 
     # handle parameters that can assume only certain values
@@ -404,7 +407,7 @@ class ModelContainer:
             "UPSCATTERED_NUS": self.upscattered_nus,
             "OUTGOING_NUS": self.outgoing_nus,
             "DECAY_PRODUCTS": [self.decay_product],
-            "SCATTERING_REGIMES": ["coherent", "p-el"],  # , 'n-el'],
+            "SCATTERING_REGIMES": ["coherent", "p-el", "n-el"],
             "NUCLEAR_TARGETS": [NuclearTarget(_t) for _t in self.nuclear_targets],
         }
         # override default with kwargs
@@ -442,7 +445,6 @@ class ModelContainer:
                         for nuclear_target in scope["NUCLEAR_TARGETS"]:
                             # scattering regime to use
                             for scattering_regime in scope["SCATTERING_REGIMES"]:
-
                                 # skip disallowed regimes
                                 if ((scattering_regime in ["n-el"]) and (nuclear_target.N < 1)) or (  # no neutrons
                                     (scattering_regime in ["coherent"]) and (not nuclear_target.is_nucleus)
@@ -457,7 +459,6 @@ class ModelContainer:
                                     continue
                                 else:
                                     for helicity in scope["HELICITIES"]:
-
                                         # Upscattering process
                                         ups_args = {
                                             "nuclear_target": nuclear_target,

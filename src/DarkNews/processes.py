@@ -1,31 +1,51 @@
-import numpy as np
-import vegas as vg
 import json
-import os
-
 import logging
 
-logger = logging.getLogger("logger." + __name__)
+import numpy as np
+import vegas as vg
 
-from DarkNews import const
-from DarkNews import pdg
-from DarkNews import integrands
-from DarkNews import MC
-from DarkNews import model
+from DarkNews import MC, const, integrands, model, pdg
 from DarkNews import amplitudes as amps
-from DarkNews import phase_space as ps
 from DarkNews import decay_rates as dr
+from DarkNews import phase_space as ps
 
 from . import Cfourvec as Cfv
 
+logger = logging.getLogger("logger." + __name__)
+
 
 class UpscatteringProcess:
-    """
-    Describes the process of upscattering with arbitrary vertices and masses
-
-    """
-
     def __init__(self, nu_projectile, nu_upscattered, nuclear_target, scattering_regime, TheoryModel, helicity):
+        """
+        A class to describe the process of neutrino upscattering, which involves a neutrino scattering off a target and gaining energy in the process.
+        This class supports various scattering regimes (coherent, proton elastic, and neutron elastic), and allows for the calculation of total and differential cross sections for these processes.
+
+        Attributes:
+            nuclear_target (object): The nuclear target involved in the scattering process.
+            scattering_regime (str): The regime of scattering, e.g., 'coherent', 'p-el' (proton elastic), 'n-el' (neutron elastic).
+            target (object): The actual target of the scattering, which could be the whole nucleus, a constituent nucleon, or constituent quarks, depending on the scattering regime.
+            target_multiplicity (int): The number of targets involved in the scattering process, relevant for calculating cross sections.
+            nu_projectile (object): The incoming neutrino involved in the upscattering process.
+            nu_upscattered (object): The upscattered neutrino resulting from the scattering process.
+            TheoryModel (object): The theoretical model used to describe the interactions in the upscattering process.
+            helicity (str): The helicity configuration of the upscattering process, either 'conserving' or 'flipping'.
+            MA (float): The mass of the target involved in the scattering.
+            mzprime (float): The mass of the Z' boson in the theory model, if applicable.
+            mhprime (float): The mass of the H' boson in the theory model, if applicable.
+            m_ups (float): The mass of the upscattered neutrino.
+            Cij, Cji, Vij, Vji, Sij, Sji, Tij, Tji (float): Coupling constants for the interaction vertices involved in the upscattering process.
+            Chad, Vhad, Shad (float): Hadronic coupling constants for the interaction vertices.
+            Cprimehad (float): Mass-mixed vertex coupling constant for the hadronic interaction.
+            Ethreshold (float): The minimum energy threshold for the upscattering process to occur.
+            vectorized_total_xsec (function): A vectorized function to calculate the total cross section for the upscattering process.
+            calculable_diagrams (list): A list of diagrams that can be calculated for the upscattering process.
+
+        Methods:
+            __init__(self, nu_projectile, nu_upscattered, nuclear_target, scattering_regime, TheoryModel, helicity): Initializes the upscattering process with specified parameters.
+            scalar_total_xsec(self, Enu, diagram="total", NINT=MC.NINT, NEVAL=MC.NEVAL, NINT_warmup=MC.NINT_warmup, NEVAL_warmup=MC.NEVAL_warmup, savefile_xsec=None, savefile_norm=None): Calculates the scalar total cross section for a given neutrino energy and diagram.
+            total_xsec(self, Enu, diagrams=["total"], NINT=MC.NINT, NEVAL=MC.NEVAL, NINT_warmup=MC.NINT_warmup, NEVAL_warmup=MC.NEVAL_warmup, seed=None, savestr=None): Calculates the total cross section for the upscattering process for a fixed neutrino energy.
+            diff_xsec_Q2(self, Enu, Q2, diagrams=["total"]): Calculates the differential cross section for the upscattering process as a function of the squared momentum transfer Q2.
+        """
 
         self.nuclear_target = nuclear_target
         self.scattering_regime = scattering_regime
@@ -174,7 +194,7 @@ class UpscatteringProcess:
         """
         s = Enu * self.MA * 2 + self.MA**2
         physical = (Q2 > ps.upscattering_Q2min(Enu, self.m_ups, self.MA)) & (Q2 < ps.upscattering_Q2max(Enu, self.m_ups, self.MA))
-        u = 2 * self.MA**2 + self.m_ups - s + Q2
+        u = 2 * self.MA**2 + self.m_ups**2 - s + Q2
         diff_xsecs = amps.upscattering_dxsec_dQ2([s, -Q2, u], process=self, diagrams=diagrams)
         if type(diff_xsecs) is dict:
             return {key: diff_xsecs[key] * physical for key in diff_xsecs.keys()}
@@ -245,14 +265,14 @@ class FermionDileptonDecay:
         else:
             self.CC_mixing1 = 0
             self.CC_mixing2 = 0
-        ## Minus sign important for interference!
+        # Minus sign important for interference!
         self.CC_mixing2 *= -1
 
         if self.m_parent - self.m_daughter - self.mm - self.mp < 0:
             logger.error(f"Error! Final states are above the mass of parent particle: mass excess = {self.m_parent - self.m_daughter - self.mm - self.mp}.")
             raise ValueError("Energy not conserved.")
 
-        ## Is the mediator on shell?
+        # Is the mediator on shell?
         self.vector_on_shell = (
             (TheoryModel.mzprime is not None) and (self.m_parent - self.m_daughter > TheoryModel.mzprime) and (TheoryModel.mzprime > self.mm + self.mp)
         )
@@ -263,7 +283,7 @@ class FermionDileptonDecay:
         )
         self.scalar_off_shell = not self.scalar_on_shell
 
-        ## does it have transition magnetic moment?
+        # does it have transition magnetic moment?
         self.TMM = TheoryModel.has_TMM
 
     def SamplePS(
@@ -311,15 +331,12 @@ class FermionDileptonDecay:
             logger.error("Vector and scalar simultaneously on shell is not implemented.")
             raise NotImplementedError("Feature not implemented.")
         elif self.vector_on_shell and self.scalar_off_shell:
-            return dr.gamma_Ni_to_Nj_V(vertex_ij=self.Dih, mi=self.m_parent, mj=self.m_daughter, mV=self.mzprime, HNLtype=self.HNLtype) * dr.gamma_V_to_ell_ell(
-                vertex=self.TheoryModel.deV, mV=self.mzprime, m_ell=self.mm
-            )
+            return dr.gamma_Ni_to_Nj_V(vertex_ij=self.Dih, mi=self.m_parent, mj=self.m_daughter, mV=self.mzprime, HNLtype=self.HNLtype)
+        # * dr.gamma_V_to_ell_ell(vertex=self.TheoryModel.deV, mV=self.mzprime, m_ell=self.mm)
         elif self.vector_off_shell and self.scalar_on_shell:
-            return dr.gamma_Ni_to_Nj_S(vertex_ij=self.Sih, mi=self.m_parent, mj=self.m_daughter, mS=self.mhprime, HNLtype=self.HNLtype) * dr.gamma_S_to_ell_ell(
-                vertex=self.TheoryModel.deS, mS=self.mhprime, m_ell=self.mm
-            )
+            return dr.gamma_Ni_to_Nj_S(vertex_ij=self.Sih, mi=self.m_parent, mj=self.m_daughter, mS=self.mhprime, HNLtype=self.HNLtype)
+            # * dr.gamma_S_to_ell_ell(vertex=self.TheoryModel.deS, mS=self.mhprime, m_ell=self.mm)
         elif self.vector_off_shell and self.scalar_off_shell:
-
             # We need to integraate the differential cross section
             batch_f = integrands.HNLDecay(dim=4, dec_case=self)
 
@@ -366,10 +383,10 @@ class FermionDileptonDecay:
             # Ni (k1) --> ell-(k2)  ell+(k3)  Nj(k4)
 
             # t = m23^2
-            t = Cfv.dot4(Plepminus_LAB, Plepplus_LAB)
+            t = self.mm**2 + self.mp**2 + 2.0 * Cfv.dot4(Plepminus_LAB, Plepplus_LAB)
 
             # u = m24^2
-            u = Cfv.dot4(Plepminus_LAB, Pnu_LAB)
+            u = self.mm**2 + self.m_daughter**2 + 2.0 * Cfv.dot4(Plepminus_LAB, Pnu_LAB)
 
             # c3 = cosine of polar angle of k3
             # Boost ell+ to HNL rest frame

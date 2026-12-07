@@ -3,7 +3,7 @@
 <img align="left" src="https://raw.githubusercontent.com/mhostert/DarkNews-generator/main/src/DarkNews/include/assets/logo.svg" width="180" title="DarkNews-logo">
 DarkNews is an event generator for new physics processes at accelerator neutrino experiments that simulates neutrino upscattering to heavy neutral leptons and their subsequent decays to single photons and di-lepton pairs.
 
-![Tests](https://github.com/mhostert/DarkNews-generator/actions/workflows/tests.yml/badge.svg) [![CodeCov](https://codecov.io/gh/mhostert/DarkNews-generator/graph/badge.svg?branch=master)](https://codecov.io/gh/mhostert/DarkNews-generator/?branch=master) [![InspireHEP](https://img.shields.io/badge/InspireHEP-Abdullahi:2207.04137-dodgerblue.svg)](https://arxiv.org/abs/2207.04137)
+![Tests](https://github.com/mhostert/DarkNews-generator/actions/workflows/tests.yml/badge.svg) [![CodeCov](https://codecov.io/gh/mhostert/DarkNews-generator/graph/badge.svg?branch=master)](https://codecov.io/gh/mhostert/DarkNews-generator/?branch=master) [![InspireHEP](https://img.shields.io/badge/InspireHEP-Abdullahi:2207.04137-dodgerblue.svg)](https://arxiv.org/abs/2207.04137)[![DOI](https://zenodo.org/badge/434474556.svg)](https://zenodo.org/badge/latestdoi/434474556)
 <!-- <br>[![License: MIT](https://img.shields.io/badge/License-MIT-deeppink.svg)](https://opensource.org/licenses/MIT) -->
 
 <br>
@@ -37,27 +37,33 @@ If you experience any problems or bugs, either open a new issue or contact <mhos
 
 Required dependencies:
 
-- [Python](http://www.python.org/) 3.7 or above
+- [Python](http://www.python.org/) 3.9 or above
 - [NumPy](http://www.numpy.org/)
 
 The following dependencies (if missing) will be automatically installed during the main installation of the package:
 
 - [scipy](https://scipy.org/)
 - [pandas](https://pandas.pydata.org/) 1.0 or above
-- [pyarrow](https://arrow.apache.org/docs/python/index.html)
 - [Cython](https://cython.org/)
 - [vegas](https://pypi.org/project/vegas/) 5.1.1 or above
 - [Particle](https://pypi.org/project/particle/)
-- [pyhepmc](https://github.com/scikit-hep/pyhepmc)
 - [pyparsing](https://github.com/pyparsing/pyparsing/)
 - [dill](https://pypi.org/project/dill/)
 - [matplotlib](https://matplotlib.org/)
+
+Additional optional dependencies for extras:
+
+DarkNews[parquet]
+- [pyarrow](https://arrow.apache.org/docs/python/index.html)
+
+DarkNews[pyhepmc]
+- [pyhepmc](https://github.com/scikit-hep/pyhepmc)
 
 ---
 
 ## Installation
 
-DarkNews is available on PyPI so from your python3.7+ (virtual environment or otherwise), run
+DarkNews is available on PyPI so from your python3.9+ (virtual environment or otherwise), run
 
 ```sh
 python3 -m pip install DarkNews
@@ -96,6 +102,8 @@ to install it in developer mode (similar to editable mode above).
 ##### Extras
 
 If you would like to output events to `.parquet` files, you can install the following ```pip install DarkNews[parquet]``` or ```pip install "DarkNews[parquet]"```.
+
+Similarly, to output events to any `hepmc2/3` or `hepevt` formtats, you can install both extras via ```pip install DarkNews[parquet,pyhepmc]``` or ```pip install "DarkNews[parquet,pyhepmc]"```.
 
 ---
 
